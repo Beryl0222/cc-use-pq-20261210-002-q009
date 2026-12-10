@@ -1,18 +1,23 @@
 import { id,int,lex,many,obj,only,unique,valueText } from "./fields.js";
 
 export interface Window { start:number; end:number }
-export interface Publisher { id:string; role:"observer"|"reviewer"; team:string; stations:string[] }
+export interface Publisher { id:string; role:"observer"|"reviewer"|"relay"; team:string; stations:string[] }
 export interface Channel { id:string; household:string; observer:string }
 export interface Station {
   id:string;
   label:string;
   channels:Channel[];
 }
+export interface Joint {
+  id:string;
+  sequence:string[];
+}
 export interface Rules {
   event:string;
   publishers:Publisher[];
   stations:Station[];
   requiredDuration:number;
+  joint?:Joint;
 }
 
 export function window(start:unknown,end:unknown):Window {
@@ -22,7 +27,7 @@ export function window(start:unknown,end:unknown):Window {
 
 export function readRules(input:unknown):Rules {
   const root=obj(input,"rules");
-  only(root,["event","publishers","stations","requiredDuration"],"rules");
+  only(root,["event","publishers","stations","requiredDuration","joint"],"rules");
   const stations=many(root.stations,"stations",1,60,item=>{
     const station=obj(item,"station");
     only(station,["id","label","channels"],"station");
@@ -41,7 +46,9 @@ export function readRules(input:unknown):Rules {
   const publishers=many(root.publishers,"publishers",2,120,item=>{
     const issuer=obj(item,"publisher");
     only(issuer,["id","role","team","stations"],"publisher");
-    if (issuer.role!=="observer" && issuer.role!=="reviewer") throw new Error("unrecognized publisher role");
+    if (issuer.role!=="observer" && issuer.role!=="reviewer" && issuer.role!=="relay") {
+      throw new Error("unrecognized publisher role");
+    }
     const stations=many(issuer.stations,"scope",1,60,scope=>id(scope,"station scope"));
     unique(stations,"scope");
     if (stations.some(id=>!known.has(id))) throw new Error("unknown station scope");
@@ -60,8 +67,18 @@ export function readRules(input:unknown):Rules {
       throw new Error("station has no authorized reviewer");
     }
   }
-  return {event:id(root.event,"event"),requiredDuration:int(root.requiredDuration,"required duration",1),
+  const event=id(root.event,"event");
+  const rules:Rules={event,requiredDuration:int(root.requiredDuration,"required duration",1),
     stations:stations.sort((a,b)=>lex(a.id,b.id)),publishers:publishers.sort((a,b)=>lex(a.id,b.id))};
+  if (root.joint!==undefined) {
+    const joint=obj(root.joint,"joint");
+    only(joint,["id","sequence"],"joint");
+    const sequence=many(joint.sequence,"joint sequence",2,12,entry=>id(entry,"joint station"));
+    unique(sequence,"joint station");
+    if (sequence.some(place=>!known.has(place))) throw new Error("unknown joint station");
+    rules.joint={id:id(joint.id,"joint exercise"),sequence};
+  }
+  return rules;
 }
 
 export function overlap<T extends Window>(a:T,b:Window): Window|null {

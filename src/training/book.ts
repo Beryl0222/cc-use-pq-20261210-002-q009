@@ -1,6 +1,6 @@
 import { lex,unique } from "./fields.js";
 import type { Bundle,Document,Evidence } from "../wire/bundles.js";
-import { parseEntry,subject,type Exercise,type Located,type Review } from "./entries.js";
+import { parseEntry,subject,type Exercise,type Located,type Relay,type Review } from "./entries.js";
 import type { Publisher,Rules } from "./policy.js";
 
 export interface Disposition {
@@ -78,10 +78,17 @@ function permitted(row:Located,rules:Rules,issuer:Publisher) {
     if (!assigned || assigned.observer!==issuer.id || issuer.role!=="observer") {
       return "publisher cannot file that trial";
     }
+  } else if (row.kind==="relay") {
+    if (issuer.role!=="relay") return "not a relay publisher";
+    const dest=rules.stations.find(station=>station.id===row.to);
+    if (!dest || !issuer.stations.includes(dest.id)) return "outside station scope";
+    if (dest.id===place.id) return "relay must bridge two stations";
   } else if ((row.kind==="review" || row.type==="review") && issuer.role!=="reviewer") {
     return "not a review publisher";
   } else if (row.kind==="cancel" && row.type==="trial" && issuer.role!=="observer") {
     return "not a trial publisher";
+  } else if (row.kind==="cancel" && row.type==="relay" && issuer.role!=="relay") {
+    return "not a relay publisher";
   }
   return null;
 }
@@ -150,11 +157,13 @@ class History {
   open() {
     const trials:Located<Exercise>[]=[];
     const evaluations:Located<Review>[]=[];
+    const relays:Located<Relay>[]=[];
     for (const {live} of this.current.values()) {
       if (live?.kind==="trial") trials.push(live);
       if (live?.kind==="review") evaluations.push(live);
+      if (live?.kind==="relay") relays.push(live);
     }
-    return {trials,evaluations};
+    return {trials,evaluations,relays};
   }
 }
 

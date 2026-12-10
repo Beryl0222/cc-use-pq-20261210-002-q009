@@ -4,7 +4,7 @@ import { id,int,lex,many,obj,only,sha,unique } from "../training/fields.js";
 import { readRules } from "../training/policy.js";
 import { inspect,origins,request,type Inspection } from "./inspect.js";
 
-interface BundleProof { file:string; code:string; from:number; to:number; sha:string }
+export interface BundleProof { file:string; code:string; from:number; to:number; sha:string }
 
 export interface Body {
   schema:1;
@@ -29,7 +29,7 @@ export function ordered(value:unknown):string {
   throw new Error("unsupported archive value");
 }
 
-function bundlesFor(view:Inspection,references:Evidence[]) {
+export function bundlesFor(view:Inspection,references:Evidence[]) {
   const output=new Map<string,BundleProof>();
   const files=new Map<string,Inspection["book"]["sources"]>();
   for (const record of view.book.sources) {
@@ -66,7 +66,7 @@ function bounds(row:Record<string,unknown>,name:string) {
   return {from,to};
 }
 
-function validateReferences(body:Record<string,unknown>) {
+export function validateReferences(body:Record<string,unknown>) {
   const bundles=many(body.bundles,"archive bundles",1,48000,raw=>{
     const row=obj(raw,"archive bundle");
     only(row,["file","code","from","to","sha"],"archive bundle");
@@ -114,7 +114,7 @@ export function opened(raw:unknown):Archive {
   return {body:body as unknown as Body,checksum};
 }
 
-function firstDiff(left:unknown,right:unknown,path:string):string|null {
+export function firstDiff(left:unknown,right:unknown,path:string):string|null {
   if (left===right) return null;
   if (Array.isArray(left) && Array.isArray(right)) {
     if (left.length!==right.length) return path+".length";

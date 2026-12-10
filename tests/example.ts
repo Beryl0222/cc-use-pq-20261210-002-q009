@@ -29,6 +29,25 @@ export const rule={
 };
 export const query={start:0,end:50,cutoff:25};
 
+export const jointRule={
+  ...rule,
+  publishers:[
+    ...rule.publishers,
+    {id:"Wit",role:"relay",team:"Mid",stations:["Hill","River"]},
+    {id:"Echo",role:"relay",team:"Mid",stations:["Hill","River"]},
+  ],
+  joint:{id:"PaperChain",sequence:["Hill","River"]},
+};
+
+export function relay(name:string,from:string,to:string,fromTrial:string,toTrial:string,tick:number,
+  revision=1,note='中转交接') {
+  return ["RELAY",name,String(revision),from,to,fromTrial,toTrial,String(tick),note];
+}
+
+export function cancelRelay(name:string,from:string,to:string,revision=2) {
+  return ["CANCEL",name,String(revision),from,"relay",to,"更正交接"];
+}
+
 export function run(name:string,place:string,channel:string,start:number,end:number,revision=1,outcome="pass",
   note='跨区\\接力 | 四号😀\n新行') {
   return ["TRIAL",name,String(revision),place,channel,String(start),String(end),outcome,note];
@@ -78,6 +97,41 @@ export function originalData() {
 
 export function sample(width=31) {
   return originalData().map(({label,bytes})=>parse(label,bytes,width));
+}
+
+export function witnessData() {
+  const data=[
+    ["wit",sheet("Wit","Bridge",16,[
+      relay("HandOne","Hill","River","HillOne","RiverTwo",25),
+      relay("HandTwo","Hill","River","HillThree","RiverThree",30),
+      relay("WrongWay","River","Hill","RiverOne","HillOne",20),
+    ])],
+    ["echo",sheet("Echo","Copy",17,[relay("HandOne","Hill","River","HillOne","RiverOne",15)])],
+    ["odd",sheet("Wit","Odd",18,[
+      relay("NoObs","Hill","River","Ghost","RiverTwo",25),
+      relay("FarTick","Hill","River","HillOne","RiverTwo",40),
+      relay("Alone","Hill","River","HillOne","RiverOne",2),
+    ])],
+    ["late",sheet("Wit","Late",26,[relay("LateHand","Hill","River","HillOne","RiverOne",28)])],
+  ] as const;
+  return data.map(([label,bytes])=>({label,bytes,file:label+".log"}));
+}
+
+export function relaySample(width=31) {
+  return [...originalData(),...witnessData()].map(({label,bytes})=>parse(label,bytes,width));
+}
+
+export async function relayFixture() {
+  const folder=await mkdtemp(join(tmpdir(),"desk-relay-"));
+  const policy=join(folder,"rules.json");
+  const manifest=join(folder,"sources.json");
+  const files=[...originalData(),...witnessData()];
+  await Promise.all([
+    writeFile(policy,JSON.stringify(jointRule)),
+    writeFile(manifest,JSON.stringify({sources:files.map(({label,file})=>({label,file}))})),
+    ...files.map(row=>writeFile(join(folder,row.file),row.bytes)),
+  ]);
+  return {folder,policy,manifest,files};
 }
 
 export async function fixture() {

@@ -64,6 +64,32 @@ export async function load(path: string,size: unknown) {
   return result;
 }
 
+export async function loadSome(path: string,size: unknown) {
+  const width=int(size,"read size",1,1024*1024);
+  const files=manifest(await readJSON(path,96*1024));
+  const directory=await realpath(dirname(path));
+  const documents: Document[]=[];
+  const unreadable: {label:string;file:string;reason:string}[]=[];
+  let bytes=0;
+  for (const item of files) {
+    try {
+      const location=await realpath(join(directory,item.file));
+      const checked=relative(directory,location);
+      if (!checked || checked===".." || checked.startsWith("../") || isAbsolute(checked)) {
+        throw new Error("source resolved outside the manifest directory");
+      }
+      const loaded=await read(item.label,location,width);
+      bytes+=loaded.length;
+      if (bytes>80*1024*1024) throw new Error("sources exceed the aggregate limit");
+      documents.push(loaded);
+    } catch (error) {
+      unreadable.push({label:item.label,file:item.file,
+        reason:error instanceof Error?error.message:String(error)});
+    }
+  }
+  return {documents,unreadable};
+}
+
 export async function publish(path: string,value: unknown) {
   const temporary=join(dirname(path),"."+basename(path)+"."+randomUUID());
   const file=await open(temporary,"wx",0o600);

@@ -1,7 +1,9 @@
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { load,publish,readJSON } from "./wire/files.js";
+import { load,loadSome,publish,readJSON } from "./wire/files.js";
 import { cited,issue,verify } from "./reports/archive.js";
+import { issueChain,verifyChain } from "./reports/relay-archive.js";
+import { relay } from "./reports/relay.js";
 import { compare } from "./reports/change.js";
 import { inspect,preview,stationStatus,trace } from "./reports/inspect.js";
 import { reserves } from "./reports/reserve.js";
@@ -18,7 +20,7 @@ const schema={
   station:{type:"string"},ref:{type:"string"},archive:{type:"string"},prior:{type:"string"},out:{type:"string"},
 } as const;
 type Choices=Partial<Record<keyof typeof schema,string>>;
-const operations=["preview","station","trace","issue","verify","original","compare","reserves","queue","receipt","calendar","continuity","table"];
+const operations=["preview","station","trace","issue","verify","original","compare","reserves","queue","receipt","calendar","continuity","table","relay","relayissue","relayverify"];
 
 function required(args:Choices,key:keyof Choices) {
   const value=args[key];
@@ -37,6 +39,12 @@ export async function start(input:string[]) {
   if (operation==="compare") {
     print(compare(await readJSON(required(values,"prior")),await readJSON(required(values,"archive"))));
     return 0;
+  }
+  if (operation==="relayverify") {
+    const {documents,unreadable}=await loadSome(required(values,"manifest"),int(values.width,"width",1,1048576));
+    const result=verifyChain(await readJSON(required(values,"archive")),documents);
+    print({...result,unreadable});
+    return result.verified ? 0:3;
   }
   const sources=await load(required(values,"manifest"),int(values.width,"width",1,1048576));
   if (operation==="original") {
@@ -86,6 +94,17 @@ export async function start(input:string[]) {
   }
   if (operation==="table") {
     print(table(view));
+    return 0;
+  }
+  if (operation==="relay") {
+    const report=relay(view);
+    print(report);
+    return report.chain ? 0:2;
+  }
+  if (operation==="relayissue") {
+    const result=issueChain(view,required(values,"name"));
+    await publish(required(values,"out"),result);
+    print({label:result.body.label,checksum:result.checksum,span:result.body.span});
     return 0;
   }
   const result=issue(view,required(values,"name"));
